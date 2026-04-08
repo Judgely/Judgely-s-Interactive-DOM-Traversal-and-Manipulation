@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Interactive DOM Traversal and Manipulation</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+  <style>
+    /* ===== CSS VARIABLES & RESET ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0f14;
+      --surface: #161920;
+      --border: #2a2f3d;
+      --accent: #5b7fff;
+      --accent2: #ff6b8a;
+      --text: #e2e6f0;
+      --text-muted: #7a8299;
+      --gp-bg: #1e2a1e;
+      --gp-border: #3a5c3a;
+      --gp-label: #6fcf97;
+      --p-bg: #1a2030;
+      --p-border: #2e4a7a;
+      --p-label: #56a0e0;
+      --c-bg: #261e2a;
+      --c-border: #5a3070;
+      --c-label: #c084fc;
+      --highlight: #5b7fff;
+      --highlight-glow: rgba(91, 127, 255, 0.35);
+      --mono: 'Space Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 0;
+    }
+
+    /* ===== PROFILE HEADER ===== */
+    .profile-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 40px;
+      position: relative;
+      overflow: hidden;
+    }
+    .profile-header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(91,127,255,0.08) 0%, transparent 60%);
+      pointer-events: none;
+    }
+    .profile-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(91,127,255,0.12);
+      border: 1px solid rgba(91,127,255,0.3);
+      border-radius: 4px;
+      padding: 4px 10px;
+      margin-bottom: 14px;
+    }
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 8px 24px;
+    }
+    .profile-row {
+      display: flex;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .profile-key {
+      font-family: var(--mono);
+      color: var(--text-muted);
+      font-size: 11px;
+      min-width: 80px;
+      padding-top: 2px;
+    }
+    .profile-val {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* ===== MAIN LAYOUT ===== */
+    .main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 24px 60px;
+    }
+
+    .page-title {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 32px;
+      font-family: var(--mono);
+    }
+    .page-subtitle span { color: var(--accent); }
+
+    /* ===== STATUS BAR ===== */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 24px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .status-dot.active { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    #status-text { color: var(--text-muted); flex: 1; }
+    #status-text b { color: var(--accent); }
+
+    /* ===== TREE CONTAINER ===== */
+    .tree-wrapper {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+      position: relative;
+    }
+
+    /* ===== NODE STYLES ===== */
+    .grandparent {
+      background: var(--gp-bg);
+      border: 2px solid var(--gp-border);
+      border-radius: 10px;
+      padding: 20px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+    .grandparent::before {
+      content: 'GRANDPARENT';
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--gp-label);
+      position: absolute;
+      top: -1px;
+      left: 12px;
+      background: var(--gp-bg);
+      padding: 0 6px;
+      transform: translateY(-50%);
+    }
+    .grandparent .node-label {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--gp-label);
+      font-weight: 700;
+      margin-bottom: 16px;
+      letter-spacing: 0.05em;
+    }
+
+    .parent {
+      background: var(--p-bg);
+      border: 2px solid var(--p-border);
+      border-radius: 8px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-bottom: 12px;
+      position: relative;
+    }
+    .parent:last-child { margin-bottom: 0; }
+    .parent::before {
+      content: 'PARENT';
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--p-label);
+      position: absolute;
+      top: -1px;
+      left: 10px;
+      background: var(--p-bg);
+      padding: 0 5px;
+      transform: translateY(-50%);
+    }
+    .parent .node-label {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--p-label);
+      font-weight: 700;
+      margin-bottom: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    .child {
+      background: var(--c-bg);
+      border: 2px solid var(--c-border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-bottom: 8px;
+      position: relative;
+    }
+    .child:last-child { margin-bottom: 0; }
+    .child .node-label {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--c-label);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    /* Hover effects */
+    .grandparent:hover { border-color: #5cad7a; }
+    .parent:hover { border-color: #4a80cc; }
+    .child:hover { border-color: #a050f0; }
+
+    /* ===== HIGHLIGHT CLASS ===== */
+    .highlight {
+      border-color: var(--highlight) !important;
+      box-shadow: 0 0 0 3px var(--highlight-glow), inset 0 0 20px rgba(91,127,255,0.08);
+      background: rgba(91,127,255,0.1) !important;
+    }
+    .highlight .node-label { color: #a8bdff !important; }
+
+    /* ===== BUTTONS ===== */
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 10px 14px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: center;
+    }
+    .btn:hover {
+      background: rgba(91,127,255,0.15);
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn.danger:hover {
+      background: rgba(255,107,138,0.15);
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+    .btn-icon { margin-right: 5px; }
+
+    /* ===== LEGEND ===== */
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 12px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-dot {
+      width: 10px; height: 10px; border-radius: 3px;
+    }
+    .legend-dot.gp { background: var(--gp-label); }
+    .legend-dot.p { background: var(--p-label); }
+    .legend-dot.c { background: var(--c-label); }
+    .legend-dot.hl { background: var(--highlight); }
+  </style>
+</head>
+<body>
+
+<!-- ===== PROFILE HEADER ===== -->
+<div class="profile-header">
+  <div class="profile-tag">Student Profile</div>
+  <div class="profile-grid">
+    <div class="profile-row"><span class="profile-key">Name</span><span class="profile-val">Judgely P. Fermato</span></div>
+    <div class="profile-row"><span class="profile-key">Sex</span><span class="profile-val">Male</span></div>
+    <div class="profile-row"><span class="profile-key">Address</span><span class="profile-val">Zone 4, San Rafael, Lagonoy Cam. Sur</span></div>
+    <div class="profile-row"><span class="profile-key">Course</span><span class="profile-val">BSIT 2D</span></div>
+    <div class="profile-row"><span class="profile-key">School</span><span class="profile-val">Partido State University</span></div>
+    <div class="profile-row"><span class="profile-key">Instructor</span><span class="profile-val">Arjay F. Abio</span></div>
+  </div>
+</div>
+
+<!-- ===== MAIN CONTENT ===== -->
+<div class="main">
+  <div class="page-title">DOM Traversal Interactive</div>
+  <div class="page-subtitle">Click a node to select it, then use the controls below. <span>Active node is highlighted in blue.</span></div>
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">No node selected. Click a node to begin.</span>
+  </div>
+
+  <!-- Tree -->
+  <div class="tree-wrapper">
+    <!-- GRANDPARENT NODE -->
+    <div class="grandparent" id="grandparent">
+      <div class="node-label">Grandparent</div>
+
+      <!-- PARENT 1 -->
+      <div class="parent">
+        <div class="node-label">Parent 1</div>
+        <div class="child"><div class="node-label">Child 1</div></div>
+        <div class="child"><div class="node-label">Child 2</div></div>
+      </div>
+
+      <!-- PARENT 2 -->
+      <div class="parent">
+        <div class="node-label">Parent 2</div>
+        <div class="child"><div class="node-label">Child 3</div></div>
+        <div class="child"><div class="node-label">Child 4</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Control Buttons -->
+  <div class="controls">
+    <button class="btn" onclick="traverseDown()"><span class="btn-icon">↓</span>Traverse Down</button>
+    <button class="btn" onclick="traverseUp()"><span class="btn-icon">↑</span>Traverse Up</button>
+    <button class="btn" onclick="traverseNextSibling()"><span class="btn-icon">→</span>Next Sibling</button>
+    <button class="btn" onclick="traversePrevSibling()"><span class="btn-icon">←</span>Prev Sibling</button>
+    <button class="btn" onclick="addChild()"><span class="btn-icon">＋</span>Add Child</button>
+    <button class="btn danger" onclick="deleteCurrent()"><span class="btn-icon">✕</span>Delete Current</button>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot gp"></div>Grandparent</div>
+    <div class="legend-item"><div class="legend-dot p"></div>Parent</div>
+    <div class="legend-item"><div class="legend-dot c"></div>Child</div>
+    <div class="legend-item"><div class="legend-dot hl"></div>Selected</div>
+  </div>
+</div>
+
+<script>
+  // ===== STATE =====
+  // Tracks which node is currently selected
+  let selectedNode = null;
+
+  // Counters for dynamic node naming
+  let parentCount = 2;
+  let childCount = 4;
+
+  // ===== HELPERS =====
+
+  /**
+   * Returns the type of a node: 'grandparent', 'parent', 'child', or null
+   */
+  function getNodeType(el) {
+    if (!el) return null;
+    if (el.classList.contains('grandparent')) return 'grandparent';
+    if (el.classList.contains('parent')) return 'parent';
+    if (el.classList.contains('child')) return 'child';
+    return null;
+  }
+
+  /**
+   * Updates the status bar with the selected node's name and type
+   */
+  function updateStatus(msg) {
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    if (selectedNode) {
+      dot.classList.add('active');
+      const label = selectedNode.querySelector(':scope > .node-label')?.textContent || '?';
+      const type = getNodeType(selectedNode);
+      text.innerHTML = `Selected: <b>${label}</b> <span style="color:var(--text-muted)">[${type}]</span>${msg ? ' — ' + msg : ''}`;
+    } else {
+      dot.classList.remove('active');
+      text.innerHTML = msg || 'No node selected. Click a node to begin.';
+    }
+  }
+
+  /**
+   * Removes highlight from any previously selected node,
+   * sets the new selected node, and adds highlight class.
+   */
+  function selectNode(el) {
+    if (selectedNode) selectedNode.classList.remove('highlight');
+    selectedNode = el;
+    if (selectedNode) selectedNode.classList.add('highlight');
+    updateStatus();
+  }
+
+  // ===== EVENT LISTENER REGISTRATION =====
+
+  /**
+   * Adds click listeners to a node (and its descendants) so any node
+   * can be clicked to become selected.
+   */
+  function registerNode(el) {
+    el.addEventListener('click', function(e) {
+      e.stopPropagation(); // Prevent bubbling to parent nodes
+      selectNode(this);
+    });
+  }
+
+  // Register all existing nodes on page load
+  document.querySelectorAll('.grandparent, .parent, .child').forEach(registerNode);
+
+  // ===== TRAVERSAL FUNCTIONS =====
+
+  /**
+   * Traverse Down: Move to the first direct child element
+   * of the correct hierarchy level.
+   */
+  function traverseDown() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    let firstChild = null;
+    if (type === 'grandparent') {
+      // First child of grandparent is a .parent
+      firstChild = selectedNode.querySelector(':scope > .parent');
+    } else if (type === 'parent') {
+      // First child of parent is a .child
+      firstChild = selectedNode.querySelector(':scope > .child');
+    } else {
+      alert('Child nodes have no children to traverse into.');
+      return;
+    }
+
+    if (firstChild) {
+      selectNode(firstChild);
+    } else {
+      updateStatus('⚠ No children found.');
+    }
+  }
+
+  /**
+   * Traverse Up: Move to the parent node of the selected node.
+   */
+  function traverseUp() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    if (type === 'grandparent') {
+      alert('Already at the top level — no parent exists.');
+      return;
+    }
+
+    const parent = selectedNode.parentElement;
+    if (parent && (parent.classList.contains('parent') || parent.classList.contains('grandparent'))) {
+      selectNode(parent);
+    } else {
+      updateStatus('⚠ No parent found.');
+    }
+  }
+
+  /**
+   * Traverse Next Sibling: Move to the next element sibling of the same type.
+   */
+  function traverseNextSibling() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    if (type === 'grandparent') {
+      alert('Grandparent has no siblings.');
+      return;
+    }
+
+    // Walk next siblings until we find one of the same type
+    let sibling = selectedNode.nextElementSibling;
+    while (sibling && !sibling.classList.contains(type)) {
+      sibling = sibling.nextElementSibling;
+    }
+
+    if (sibling) {
+      selectNode(sibling);
+    } else {
+      updateStatus('⚠ No next sibling found.');
+    }
+  }
+
+  /**
+   * Traverse Previous Sibling: Move to the previous element sibling of the same type.
+   */
+  function traversePrevSibling() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    if (type === 'grandparent') {
+      alert('Grandparent has no siblings.');
+      return;
+    }
+
+    // Walk previous siblings until we find one of the same type
+    let sibling = selectedNode.previousElementSibling;
+    while (sibling && !sibling.classList.contains(type)) {
+      sibling = sibling.previousElementSibling;
+    }
+
+    if (sibling) {
+      selectNode(sibling);
+    } else {
+      updateStatus('⚠ No previous sibling found.');
+    }
+  }
+
+  // ===== MANIPULATION FUNCTIONS =====
+
+  /**
+   * Add Child:
+   * - If grandparent selected → add a new parent with 2 children
+   * - If parent selected → add a new child
+   * - If child selected → show alert (not allowed)
+   */
+  function addChild() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    if (type === 'grandparent') {
+      // Create a new parent node
+      parentCount++;
+      const newParent = document.createElement('div');
+      newParent.className = 'parent';
+
+      // Label
+      const label = document.createElement('div');
+      label.className = 'node-label';
+      label.textContent = `Parent ${parentCount}`;
+      newParent.appendChild(label);
+
+      // Two children
+      for (let i = 0; i < 2; i++) {
+        childCount++;
+        const newChild = document.createElement('div');
+        newChild.className = 'child';
+        const cLabel = document.createElement('div');
+        cLabel.className = 'node-label';
+        cLabel.textContent = `Child ${childCount}`;
+        newChild.appendChild(cLabel);
+        registerNode(newChild); // Register click listener
+        newParent.appendChild(newChild);
+      }
+
+      registerNode(newParent); // Register click listener
+      selectedNode.appendChild(newParent);
+      selectNode(newParent);
+      updateStatus('✓ New parent added.');
+
+    } else if (type === 'parent') {
+      // Create a new child node
+      childCount++;
+      const newChild = document.createElement('div');
+      newChild.className = 'child';
+      const cLabel = document.createElement('div');
+      cLabel.className = 'node-label';
+      cLabel.textContent = `Child ${childCount}`;
+      newChild.appendChild(cLabel);
+      registerNode(newChild);
+      selectedNode.appendChild(newChild);
+      selectNode(newChild);
+      updateStatus('✓ New child added.');
+
+    } else {
+      // Child nodes cannot have children in this hierarchy
+      alert('Child nodes cannot have children added to them.');
+    }
+  }
+
+  /**
+   * Delete Current:
+   * - Grandparent cannot be deleted
+   * - Otherwise, remove selected node from the DOM
+   */
+  function deleteCurrent() {
+    if (!selectedNode) { alert('Please select a node first.'); return; }
+    const type = getNodeType(selectedNode);
+
+    if (type === 'grandparent') {
+      alert('The grandparent node cannot be deleted.');
+      return;
+    }
+
+    const toRemove = selectedNode;
+    selectNode(null); // Clear selection before removing
+    toRemove.remove();
+    updateStatus('✓ Node deleted.');
+  }
+</script>
+
+</body>
+</html>
